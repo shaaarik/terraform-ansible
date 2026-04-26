@@ -1,0 +1,23 @@
+---
+all:
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+
+k8s_cluster:
+  children:
+    master:
+      hosts:
+        {{ k8s_nodes.master.name }}:
+          ansible_host: {{ k8s_nodes.master.address }}
+          ansible_user: {{ k8s_nodes.master.user }}
+          ansible_ssh_pass: {{ k8s_nodes.master.password }}
+          k8s_role: {{ k8s_nodes.master.role }}
+    workers:
+      hosts:
+        {% for worker in k8s_nodes.workers %}
+        {{ worker.name }}:
+          ansible_host: {{ worker.address }}
+          ansible_user: {{ worker.user }}
+          ansible_ssh_pass: {{ worker.password }}
+          k8s_role: {{ worker.role }}
+        {% endfor %}

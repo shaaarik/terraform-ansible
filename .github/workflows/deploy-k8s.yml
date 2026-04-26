@@ -32,62 +32,35 @@ jobs:
         run: |
           source venv/bin/activate
           python3 -m pip install --upgrade pip
-          pip install ansible
-          pip install ansible-lint
+          pip install ansible ansible-lint jinja2
       
-      - name: Generate inventory file
+      - name: Create vars file with secrets
         run: |
-          cat > ansible-deploy-k8s/inventory.yaml << EOF
-          all:
-            vars:
-              ansible_python_interpreter: /usr/bin/python3
-            
-          k8s_cluster:
-            children:
-              master:
-                hosts:
-                  k8s-master:
-                    ansible_host: ${{ vars.MASTER_ADDRESS }}
-                    ansible_user: ${{ secrets.MASTER_USER }}
-                    ansible_ssh_pass: ${{ secrets.MASTER_PASSWORD }}
-                    k8s_role: master
-              workers:
-                hosts:
-                  k8s-worker-01:
-                    ansible_host: ${{ vars.WORKER1_ADDRESS }}
-                    ansible_user: ${{ secrets.WORKER1_USER }}
-                    ansible_ssh_pass: ${{ secrets.WORKER1_PASSWORD }}
-                    k8s_role: worker
-                  k8s-worker-02:
-                    ansible_host: ${{ vars.WORKER2_ADDRESS }}
-                    ansible_user: ${{ secrets.WORKER2_USER }}
-                    ansible_ssh_pass: ${{ secrets.WORKER2_PASSWORD }}
-                    k8s_role: worker
+          cat > ansible-deploy-k8s/vars/vars_from_secrets.yaml << EOF
+          ---
+          master_address: "${{ vars.MASTER_ADDRESS }}"
+          master_user: "${{ secrets.MASTER_USER }}"
+          master_password: "${{ secrets.MASTER_PASSWORD }}"
+          worker1_address: "${{ vars.WORKER1_ADDRESS }}"
+          worker1_user: "${{ secrets.WORKER1_USER }}"
+          worker1_password: "${{ secrets.WORKER1_PASSWORD }}"
+          worker2_address: "${{ vars.WORKER2_ADDRESS }}"
+          worker2_user: "${{ secrets.WORKER2_USER }}"
+          worker2_password: "${{ secrets.WORKER2_PASSWORD }}"
           EOF
-      # - name: Make env file
-      #   run: |
-      #     cat > .env << EOF
-      #     MASTER_ADDRESS=${{ vars.MASTER_ADDRESS }}
-      #     MASTER_USER=${{ secrets.MASTER_USER }}
-      #     MASTER_PASSWORD=${{ secrets.MASTER_PASSWORD }}
-      #     WORKER1_ADDRESS=${{ vars.WORKER1_ADDRESS }}
-      #     WORKER1_USER=${{ secrets.WORKER1_USER }}
-      #     WORKER1_PASSWORD=${{ secrets.WORKER1_PASSWORD }}
-      #     WORKER2_ADDRESS=${{ vars.WORKER2_ADDRESS }}
-      #     WORKER2_USER=${{ secrets.WORKER2_USER }}
-      #     WORKER2_PASSWORD=${{ secrets.WORKER2_PASSWORD }}
-      #     EOF
-      #   env:
-      #     MASTER_ADDRESS: ${{ vars.MASTER_ADDRESS }}
-      #     MASTER_USER: ${{ secrets.MASTER_USER }}
-      #     MASTER_PASSWORD: ${{ secrets.MASTER_PASSWORD }}
-      #     WORKER1_ADDRESS: ${{ vars.WORKER1_ADDRESS }}
-      #     WORKER1_USER: ${{ secrets.WORKER1_USER }}
-      #     WORKER1_PASSWORD: ${{ secrets.WORKER1_PASSWORD }}
-      #     WORKER2_ADDRESS: ${{ vars.WORKER2_ADDRESS }}
-      #     WORKER2_USER: ${{ secrets.WORKER2_USER }}
-      #     WORKER2_PASSWORD: ${{ secrets.WORKER2_PASSWORD }}
           
+      - name: Generate inventory from template
+        working-directory: ./ansible-deploy-k8s
+        run: |
+          ansible localhost -m template \
+            -a "src=inventory.yaml.j2 dest=inventory.yaml" \
+            -e "@vars/main.yaml" \
+            -e "@vars/vars_from_secrets.yaml"
+      
+      - name: Verify inventory
+        working-directory: ./ansible-deploy-k8s
+        run: cat inventory.yaml
+
       - name: Ping cluster
         working-directory: ./ansible-deploy-k8s
         run: ansible all -i inventory.yaml -m ping
