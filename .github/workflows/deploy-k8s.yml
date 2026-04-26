@@ -1,0 +1,93 @@
+name: Deploy Kubernetes
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'ansible-deploy-k8s/**'
+      - '.github/workflows/deploy-k8s.yml'
+  workflow_dispatch:
+
+
+jobs:
+  deploy_k8s:
+    runs-on: self-hosted
+    environment:
+      name: env 
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      
+      - name: Create virtual environment
+        run: |
+          python -m venv venv
+          echo "Virtual environment created"
+
+      - name: Activate venv and install dependencies
+        run: |
+          source venv/bin/activate
+          python3 -m pip install --upgrade pip
+          pip install ansible
+          pip install ansible-lint
+      
+      - name: Generate inventory file
+        run: |
+          cat > ansible-deploy-k8s/inventory.yaml << EOF
+          all:
+            vars:
+              ansible_python_interpreter: /usr/bin/python3
+            
+          k8s_cluster:
+            children:
+              master:
+                hosts:
+                  k8s-master:
+                    ansible_host: ${{ vars.MASTER_ADDRESS }}
+                    ansible_user: ${{ secrets.MASTER_USER }}
+                    ansible_ssh_pass: ${{ secrets.MASTER_PASSWORD }}
+                    k8s_role: master
+              workers:
+                hosts:
+                  k8s-worker-01:
+                    ansible_host: ${{ vars.WORKER1_ADDRESS }}
+                    ansible_user: ${{ secrets.WORKER1_USER }}
+                    ansible_ssh_pass: ${{ secrets.WORKER1_PASSWORD }}
+                    k8s_role: worker
+                  k8s-worker-02:
+                    ansible_host: ${{ vars.WORKER2_ADDRESS }}
+                    ansible_user: ${{ secrets.WORKER2_USER }}
+                    ansible_ssh_pass: ${{ secrets.WORKER2_PASSWORD }}
+                    k8s_role: worker
+          EOF
+      # - name: Make env file
+      #   run: |
+      #     cat > .env << EOF
+      #     MASTER_ADDRESS=${{ vars.MASTER_ADDRESS }}
+      #     MASTER_USER=${{ secrets.MASTER_USER }}
+      #     MASTER_PASSWORD=${{ secrets.MASTER_PASSWORD }}
+      #     WORKER1_ADDRESS=${{ vars.WORKER1_ADDRESS }}
+      #     WORKER1_USER=${{ secrets.WORKER1_USER }}
+      #     WORKER1_PASSWORD=${{ secrets.WORKER1_PASSWORD }}
+      #     WORKER2_ADDRESS=${{ vars.WORKER2_ADDRESS }}
+      #     WORKER2_USER=${{ secrets.WORKER2_USER }}
+      #     WORKER2_PASSWORD=${{ secrets.WORKER2_PASSWORD }}
+      #     EOF
+      #   env:
+      #     MASTER_ADDRESS: ${{ vars.MASTER_ADDRESS }}
+      #     MASTER_USER: ${{ secrets.MASTER_USER }}
+      #     MASTER_PASSWORD: ${{ secrets.MASTER_PASSWORD }}
+      #     WORKER1_ADDRESS: ${{ vars.WORKER1_ADDRESS }}
+      #     WORKER1_USER: ${{ secrets.WORKER1_USER }}
+      #     WORKER1_PASSWORD: ${{ secrets.WORKER1_PASSWORD }}
+      #     WORKER2_ADDRESS: ${{ vars.WORKER2_ADDRESS }}
+      #     WORKER2_USER: ${{ secrets.WORKER2_USER }}
+      #     WORKER2_PASSWORD: ${{ secrets.WORKER2_PASSWORD }}
+          
+      - name: Ping cluster
+        working-directory: ./ansible-deploy-k8s
+        run: ansible all -i inventory.yaml -m ping
